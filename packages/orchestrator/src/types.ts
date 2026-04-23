@@ -26,7 +26,8 @@ export type TaskState =
   | "merged"
   | "failed"
   | "skipped"
-  | "paused";
+  | "paused"
+  | "blocked";
 
 export type TaskPhase = "spec" | "execute" | "review" | "document" | "merge";
 
@@ -192,6 +193,8 @@ export interface ParsePlanMeta {
 
 export type WSEventFromServer =
   | { type: "task:state_change"; taskId: number; oldState: TaskState; newState: TaskState; title?: string }
+  | { type: "task:blocked"; taskId: number; reason: string; steps: string[]; timestamp: string }
+  | { type: "task:unblocked_notification"; taskId: number }
   | { type: "task:log_append"; taskId: number; line: string }
   | { type: "task:log_bulk"; taskId: number; lines: string[] }
   | { type: "task:agent_started"; taskId: number; phase: TaskPhase; model: string }
@@ -228,6 +231,8 @@ export type WSEventFromClient =
   | { type: "task:resume"; taskId: number }
   | { type: "task:retry"; taskId: number }
   | { type: "task:skip"; taskId: number }
+  | { type: "task:block"; taskId: number; reason: string; steps: string[] }
+  | { type: "task:unblock"; taskId: number }
   | { type: "run:pause_all" }
   | { type: "run:resume_all" }
   | { type: "plan:load"; markdown: string }

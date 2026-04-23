@@ -60,6 +60,28 @@ stream-json stdout). For per-task chat, all prompts run against projectDir
 not the task's worktree (worktree isolation isn't needed for read-only
 chat).
 
+## packages/orchestrator/src/state-machine.ts
+
+**`blocked` state — transitions** — `blocked` is a universal terminal-ish
+state that can be entered from any active state and exited via
+`unblock()` → `pending` (preserving phase so resume picks up the same
+session). Paired with WS event `task:blocked` + dashboard
+NotificationsPanel (no WhatsApp yet; in-UI only).
+
+## packages/dashboard/src/components/PhaseTokenDonut.tsx
+
+**Sources data from `task.contextHistory`** — one `PhaseContextInfo`
+entry per `task:agent_finished` event. Rendered inside task detail
+(page.tsx). Percentage = fresh ctx %. Cost rollup on the right comes
+from the task-level `cost`/`tokensIn+tokensOut` accumulators.
+
+## packages/dashboard/src/app/page.tsx
+
+**Detail/Logs vertical split** — the bottom Panel (inside the main
+vertical split) is itself a nested PanelGroup so the LogViewer gets its
+own resize handle instead of a fixed 250 px cap. LogViewer is passed
+`maxHeight` undefined → it expands with flex to fill its panel.
+
 ## packages/dashboard/src/components/ProjectSetup.tsx
 
 **"Resume parse" vs "Retry parse" buttons** — both can render at once.

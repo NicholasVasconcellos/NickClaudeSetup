@@ -1064,6 +1064,50 @@ Only suggest genuinely useful follow-ups, not generic advice. If nothing comes t
         break;
       }
 
+      case "task:block": {
+        const { taskId, reason, steps } = event;
+        try {
+          const t = this.db.getTask(taskId);
+          if (!t) {
+            console.warn(`[runner] block: task ${taskId} not found`);
+            break;
+          }
+          const prevState = t.state;
+          const ctrl = this.activeAbortControllers.get(taskId);
+          if (ctrl) {
+            try { ctrl.abort(); } catch {}
+          }
+          this.stateMachine.block(taskId);
+          this.events.taskStateChanged(taskId, prevState, "blocked", t.title);
+          this.events.taskBlocked(taskId, reason, steps ?? []);
+          console.log(`[runner] task ${taskId} blocked: ${reason}`);
+        } catch (err) {
+          console.error(`[runner] block task ${taskId} failed:`, err);
+        }
+        break;
+      }
+
+      case "task:unblock": {
+        const { taskId } = event;
+        try {
+          const t = this.db.getTask(taskId);
+          if (!t) {
+            console.warn(`[runner] unblock: task ${taskId} not found`);
+            break;
+          }
+          const prevState = t.state;
+          this.stateMachine.unblock(taskId);
+          this.events.taskStateChanged(taskId, prevState, "pending", t.title);
+          this.events.taskUnblockedNotification(taskId);
+          this.readyQueue.push(taskId);
+          this.drainReadyQueue();
+          console.log(`[runner] task ${taskId} unblocked`);
+        } catch (err) {
+          console.error(`[runner] unblock task ${taskId} failed:`, err);
+        }
+        break;
+      }
+
       case "run:pause_all":
         this.paused = true;
         for (const [tid, ctrl] of this.activeAbortControllers) {

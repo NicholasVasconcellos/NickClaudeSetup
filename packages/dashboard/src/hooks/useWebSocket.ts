@@ -15,7 +15,8 @@ type TaskState =
   | "merged"
   | "failed"
   | "skipped"
-  | "paused";
+  | "paused"
+  | "blocked";
 
 type TaskPhase = "spec" | "execute" | "review" | "document";
 
@@ -113,7 +114,9 @@ type WSEventFromServer =
   | { type: "project:info"; name: string; dir: string }
   | { type: "project:create_log_replay_start"; projectDir: string; projectName: string; meta: ParsePlanMeta | null }
   | { type: "project:create_log_replay_end"; projectDir: string }
-  | { type: "run:notification"; message: string; level: "info" | "warning" | "error" };
+  | { type: "run:notification"; message: string; level: "info" | "warning" | "error" }
+  | { type: "task:blocked"; taskId: number; reason: string; steps: string[]; timestamp: string }
+  | { type: "task:unblocked_notification"; taskId: number };
 
 interface TreeNodeWS {
   path: string;
@@ -143,6 +146,8 @@ type WSEventFromClient =
   | { type: "task:resume"; taskId: number }
   | { type: "task:retry"; taskId: number }
   | { type: "task:skip"; taskId: number }
+  | { type: "task:block"; taskId: number; reason: string; steps: string[] }
+  | { type: "task:unblock"; taskId: number }
   | { type: "task:approve"; taskId: number }
   | { type: "task:start"; taskId: number }
   | { type: "skills:list" }
@@ -213,6 +218,13 @@ export interface Suggestion {
   filePath: string;
 }
 
+export interface BlockedNotification {
+  taskId: number;
+  reason: string;
+  steps: string[];
+  timestamp: string;
+}
+
 export interface WebSocketState {
   connected: boolean;
   tasks: Map<number, TaskInfo>;
@@ -227,6 +239,7 @@ export interface WebSocketState {
   planStatus: { loaded: boolean; taskCount: number };
   pendingReviews: Map<number, ReviewData>;
   suggestions: Suggestion[];
+  blockedNotifications: Map<number, BlockedNotification>;
   projectInfo: { name: string; dir: string } | null;
   projectList: ProjectListEntry[];
   projectError: string | null;
@@ -288,6 +301,7 @@ export function useWebSocket(url: string): WebSocketState {
   const [planStatus, setPlanStatus] = useState<{ loaded: boolean; taskCount: number }>({ loaded: false, taskCount: 0 });
   const [pendingReviews, setPendingReviews] = useState<Map<number, ReviewData>>(new Map());
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
+  const [blockedNotifications, setBlockedNotifications] = useState<Map<number, BlockedNotification>>(new Map());
   const [projectInfo, setProjectInfo] = useState<{ name: string; dir: string } | null>(null);
   const [projectList, setProjectList] = useState<ProjectListEntry[]>([]);
   const [projectError, setProjectError] = useState<string | null>(null);
@@ -756,6 +770,30 @@ export function useWebSocket(url: string): WebSocketState {
         // Could show as toast, for now no-op
         break;
       }
+
+      case "task:blocked": {
+        setBlockedNotifications((prev) => {
+          const next = new Map(prev);
+          next.set(data.taskId, {
+            taskId: data.taskId,
+            reason: data.reason,
+            steps: data.steps,
+            timestamp: data.timestamp,
+          });
+          return next;
+        });
+        break;
+      }
+
+      case "task:unblocked_notification": {
+        setBlockedNotifications((prev) => {
+          if (!prev.has(data.taskId)) return prev;
+          const next = new Map(prev);
+          next.delete(data.taskId);
+          return next;
+        });
+        break;
+      }
     }
   }, []);
 
@@ -885,6 +923,7 @@ export function useWebSocket(url: string): WebSocketState {
     planStatus,
     pendingReviews,
     suggestions,
+    blockedNotifications,
     projectInfo,
     projectList,
     projectError,

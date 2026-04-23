@@ -47,6 +47,19 @@ export class GitManager {
     const branch = this.branchName(taskId);
     const worktreePath = this.worktreePath(taskId);
 
+    const { worktreeRegistered, branchExists } = await this.inspectExisting(branch, worktreePath);
+
+    if (worktreeRegistered) {
+      // Already-registered worktree — reuse as-is.
+      return { worktreePath, branch };
+    }
+
+    if (branchExists) {
+      // Branch exists but no registered worktree — attach the existing branch.
+      await this.exec(["worktree", "add", worktreePath, branch]);
+      return { worktreePath, branch };
+    }
+
     await this.exec([
       "worktree",
       "add",
@@ -57,6 +70,31 @@ export class GitManager {
     ]);
 
     return { worktreePath, branch };
+  }
+
+  private async inspectExisting(
+    branch: string,
+    worktreePath: string,
+  ): Promise<{ worktreeRegistered: boolean; branchExists: boolean }> {
+    let worktreeRegistered = false;
+    try {
+      const { stdout } = await this.exec(["worktree", "list", "--porcelain"]);
+      worktreeRegistered = stdout
+        .split("\n")
+        .some((l) => l.startsWith("worktree ") && l.slice(9).trim() === worktreePath);
+    } catch {
+      // best-effort
+    }
+
+    let branchExists = false;
+    try {
+      await this.exec(["rev-parse", "--verify", `refs/heads/${branch}`]);
+      branchExists = true;
+    } catch {
+      branchExists = false;
+    }
+
+    return { worktreeRegistered, branchExists };
   }
 
   async removeWorktree(taskId: number): Promise<void> {
@@ -153,7 +191,7 @@ export class GitManager {
    * After the agent resolves conflicts, stage everything and complete the
    * merge commit.  Returns true if the commit succeeds.
    */
-  async stageAndCommitMerge(taskId: number): Promise<boolean> {
+  async stageAndCommitMerge(_taskId: number): Promise<boolean> {
     try {
       await this.exec(["add", "-A"]);
       await this.exec([

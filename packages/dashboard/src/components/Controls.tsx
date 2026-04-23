@@ -4,7 +4,7 @@ import React, { useState } from "react";
 
 interface ControlsProps {
   selectedTaskId?: number;
-  onCommand: (cmd: { type: string; taskId?: number }) => void;
+  onCommand: (cmd: { type: string; taskId?: number; reason?: string; steps?: string[] }) => void;
   paused: boolean;
   runActive: boolean;
   onExecute: (mode: "automated" | "human_review") => void;
@@ -226,6 +226,22 @@ export default function Controls({ selectedTaskId, onCommand, paused, runActive,
                 onCommand({ type: "task:skip", taskId: selectedTaskId })
               }
               color="var(--text-muted)"
+            />
+            <ControlButton
+              label="Block"
+              onClick={() => {
+                const reason = window.prompt("Why is this task blocked? (what do you need from a human)");
+                if (!reason) return;
+                const stepsRaw = window.prompt(
+                  "Step-by-step of what's needed (one per line, blank to skip):",
+                  "",
+                );
+                const steps = stepsRaw
+                  ? stepsRaw.split("\n").map((s) => s.trim()).filter(Boolean)
+                  : [];
+                onCommand({ type: "task:block", taskId: selectedTaskId, reason, steps });
+              }}
+              color="#dc2626"
             />
           </div>
         )}

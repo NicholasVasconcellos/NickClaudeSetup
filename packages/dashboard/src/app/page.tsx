@@ -14,11 +14,13 @@ import AddTaskForm from "@/components/AddTaskForm";
 import ReviewPanel from "@/components/ReviewPanel";
 import Suggestions from "@/components/Suggestions";
 import PlanningChat from "@/components/PlanningChat";
+import PhaseTokenDonuts from "@/components/PhaseTokenDonut";
+import NotificationsPanel from "@/components/NotificationsPanel";
 import type { ChatMessage } from "@/components/PlanningChat";
 import ProjectSetup from "@/components/ProjectSetup";
 
 export default function DashboardPage() {
-  const { connected, tasks, logs, layers, costs, summary, fileTree, planStatus, promptResponses, pendingReviews, suggestions, projectInfo, projectList, projectError, projectCreateState, sendCommand } =
+  const { connected, tasks, logs, layers, costs, summary, fileTree, planStatus, promptResponses, pendingReviews, suggestions, blockedNotifications, projectInfo, projectList, projectError, projectCreateState, sendCommand } =
     useWebSocket("ws://localhost:3100");
 
   const [selectedTaskId, setSelectedTaskId] = useState<number | undefined>();
@@ -390,7 +392,9 @@ export default function DashboardPage() {
 
             <PanelResizeHandle style={{ height: 6, background: "var(--border)", cursor: "row-resize", opacity: 0.5 }} />
 
-            <Panel defaultSize="45%" minSize="15%" style={{ display: "flex", flexDirection: "column", overflow: "auto", gap: 12 }}>
+            <Panel defaultSize="45%" minSize="15%" style={{ display: "flex", flexDirection: "column", overflow: "hidden", gap: 0 }}>
+              <PanelGroup orientation="vertical" id="db-detail-logs" style={{ flex: 1, display: "flex", flexDirection: "column" }}>
+                <Panel defaultSize="50%" minSize="10%" style={{ display: "flex", flexDirection: "column", overflow: "auto", gap: 12, paddingRight: 4 }}>
           {/* Review panel (shown when task needs human review) */}
           {activeReview && (
             <ReviewPanel
@@ -467,16 +471,19 @@ export default function DashboardPage() {
                   {task.model && (
                     <span>Model: <span style={{ color: "var(--text-secondary)" }}>{task.model}</span></span>
                   )}
-                  {task.cost > 0 && (
-                    <span>Cost: <span style={{ color: "var(--text-secondary)" }}>${task.cost.toFixed(4)}</span></span>
-                  )}
-                  {(task.tokensIn > 0 || task.tokensOut > 0) && (
-                    <span>Tokens: <span style={{ color: "var(--text-secondary)" }}>
-                      {task.tokensIn.toLocaleString()} in / {task.tokensOut.toLocaleString()} out
-                      {task.cacheRead > 0 && ` (${task.cacheRead.toLocaleString()} cached)`}
-                    </span></span>
-                  )}
                 </div>
+
+                <PhaseTokenDonuts
+                  phases={task.contextHistory.map((h) => ({
+                    phase: h.phase,
+                    model: h.model,
+                    tokensUsed: h.tokensUsed,
+                    contextLimit: h.contextLimit,
+                    contextPercentage: h.contextPercentage,
+                  }))}
+                  totalCost={task.cost}
+                  totalTokens={task.tokensIn + task.tokensOut}
+                />
 
                 <InlinePrompt
                   taskId={selectedTaskId}
@@ -487,51 +494,58 @@ export default function DashboardPage() {
             );
           })()}
 
-          {/* Log viewer */}
-          <div style={{ flexShrink: 0 }}>
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                marginBottom: 8,
-              }}
-            >
-              <span
-                style={{
-                  fontSize: 12,
-                  fontWeight: 600,
-                  textTransform: "uppercase",
-                  letterSpacing: "0.05em",
-                  color: "var(--text-muted)",
-                }}
-              >
-                {selectedTaskId != null ? `Logs - Task #${selectedTaskId}` : "All Logs"}
-              </span>
-            </div>
-            <LogViewer logs={selectedLogs} maxHeight={250} />
-          </div>
+                </Panel>
 
-          {/* Planning Chat */}
-          {showPlanning && (
-            <div
-              style={{
-                flexShrink: 0,
-                height: 380,
-                borderTop: "1px solid var(--border)",
-                backgroundColor: "var(--bg-secondary)",
-                borderRadius: 8,
-                border: "1px solid var(--border)",
-                overflow: "hidden",
-              }}
-            >
-              <PlanningChat
-                messages={chatMessages}
-                onSendMessage={handleChatSend}
-                isWaiting={chatWaiting}
-              />
-            </div>
-          )}
+                <PanelResizeHandle style={{ height: 6, background: "var(--border)", cursor: "row-resize", opacity: 0.5 }} />
+
+                <Panel defaultSize="50%" minSize="10%" style={{ display: "flex", flexDirection: "column", overflow: "hidden", paddingTop: 8 }}>
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      marginBottom: 8,
+                      flexShrink: 0,
+                    }}
+                  >
+                    <span
+                      style={{
+                        fontSize: 12,
+                        fontWeight: 600,
+                        textTransform: "uppercase",
+                        letterSpacing: "0.05em",
+                        color: "var(--text-muted)",
+                      }}
+                    >
+                      {selectedTaskId != null ? `Logs - Task #${selectedTaskId}` : "All Logs"}
+                    </span>
+                  </div>
+                  <div style={{ flex: 1, minHeight: 0, display: "flex" }}>
+                    <LogViewer logs={selectedLogs} />
+                  </div>
+                </Panel>
+              </PanelGroup>
+
+              {showPlanning && (
+                <div
+                  style={{
+                    flexShrink: 0,
+                    height: 380,
+                    marginTop: 8,
+                    borderTop: "1px solid var(--border)",
+                    backgroundColor: "var(--bg-secondary)",
+                    borderRadius: 8,
+                    border: "1px solid var(--border)",
+                    overflow: "hidden",
+                  }}
+                >
+                  <PlanningChat
+                    messages={chatMessages}
+                    onSendMessage={handleChatSend}
+                    isWaiting={chatWaiting}
+                  />
+                </div>
+              )}
             </Panel>
           </PanelGroup>
         </div>
@@ -554,6 +568,13 @@ export default function DashboardPage() {
             minWidth: 0,
           }}
         >
+          <NotificationsPanel
+            notifications={blockedNotifications}
+            taskTitles={new Map(Array.from(tasks.entries()).map(([id, t]) => [id, t.title]))}
+            onUnblock={(taskId) => sendCommand({ type: "task:unblock", taskId } as any)}
+            onSelectTask={setSelectedTaskId}
+          />
+
           <CostPanel
             totalCost={costs.totalCost}
             tokensIn={costs.totalTokensIn}

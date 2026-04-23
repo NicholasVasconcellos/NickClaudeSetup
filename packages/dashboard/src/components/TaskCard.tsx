@@ -5,26 +5,32 @@ import ContextBar from "./ContextBar";
 
 const STATE_COLORS: Record<string, string> = {
   pending: "#525252",
+  ready: "#a855f7",
   spec: "#3b82f6",
   executing: "#06b6d4",
   reviewing: "#eab308",
+  documenting: "#8b5cf6",
   done: "#22c55e",
   merged: "#10b981",
   failed: "#ef4444",
   skipped: "#737373",
   paused: "#f97316",
+  blocked: "#dc2626",
 };
 
 const STATE_LABELS: Record<string, string> = {
   pending: "Pending",
+  ready: "Ready",
   spec: "Spec",
   executing: "Executing",
   reviewing: "Reviewing",
+  documenting: "Documenting",
   done: "Done",
   merged: "Merged",
   failed: "Failed",
   skipped: "Skipped",
   paused: "Paused",
+  blocked: "Blocked",
 };
 
 interface TaskCardProps {
@@ -37,11 +43,13 @@ interface TaskCardProps {
   phase?: string;
   cost?: number;
   contextPercentage?: number;
+  awaitingStart?: boolean;
   onClick?: () => void;
 }
 
-export default function TaskCard({ id, title, description, milestone, dependsOn, state, phase, cost, contextPercentage, onClick }: TaskCardProps) {
-  const stateColor = STATE_COLORS[state] ?? "#525252";
+export default function TaskCard({ id, title, description, milestone, dependsOn, state, phase, cost, contextPercentage, awaitingStart, onClick }: TaskCardProps) {
+  const effectiveState = awaitingStart && state === "pending" ? "ready" : state;
+  const stateColor = STATE_COLORS[effectiveState] ?? "#525252";
   const [hovered, setHovered] = useState(false);
 
   const tooltipText = [
@@ -108,7 +116,7 @@ export default function TaskCard({ id, title, description, milestone, dependsOn,
             borderRadius: 3,
           }}
         >
-          {STATE_LABELS[state] ?? state}
+          {STATE_LABELS[effectiveState] ?? effectiveState}
         </span>
       </div>
 

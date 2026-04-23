@@ -19,16 +19,19 @@ const HAPPY_PATH: TaskState[] = [
 ];
 
 const TRANSITIONS: Record<TaskState, Set<TaskState>> = {
-  pending:      new Set(["spec",        "failed", "paused", "skipped"]),
-  spec:         new Set(["executing",   "failed", "paused", "skipped"]),
-  executing:    new Set(["reviewing",   "failed", "paused", "skipped"]),
-  reviewing:    new Set(["documenting", "failed", "paused", "skipped"]),
-  documenting:  new Set(["done",        "failed", "paused", "skipped"]),
-  done:         new Set(["merged",      "failed",           "skipped"]),
-  merged:       new Set([                                            ]),
-  failed:       new Set([                                            ]),
-  skipped:      new Set([                                            ]),
-  paused:       new Set(["pending",     "executing",   "failed",           "skipped"]),
+  // Pending may jump directly to any active phase: this happens when resume()
+  // restores a paused task at a non-spec phase (e.g. execute) before re-entry.
+  pending:      new Set(["spec", "executing", "reviewing", "documenting", "failed", "paused", "skipped", "blocked"]),
+  spec:         new Set(["executing",   "failed", "paused", "skipped", "blocked"]),
+  executing:    new Set(["reviewing",   "failed", "paused", "skipped", "blocked"]),
+  reviewing:    new Set(["documenting", "failed", "paused", "skipped", "blocked"]),
+  documenting:  new Set(["done",        "failed", "paused", "skipped", "blocked"]),
+  done:         new Set(["merged",      "failed",           "skipped", "blocked"]),
+  merged:       new Set([                                                       ]),
+  failed:       new Set([                                                       ]),
+  skipped:      new Set([                                                       ]),
+  paused:       new Set(["pending",     "executing",   "failed",      "skipped", "blocked"]),
+  blocked:      new Set(["pending",     "executing",   "failed",      "skipped"]),
 };
 
 // ── State → Phase mapping ─────────────────────────────────────
@@ -175,6 +178,27 @@ export class StateMachine {
   /** Transitions the task to "skipped". */
   skip(taskId: number): void {
     this.transition(taskId, "skipped");
+  }
+
+  // ── Block / unblock ────────────────────────────────────────
+
+  /** Transitions to "blocked" preserving the active phase. */
+  block(taskId: number): void {
+    const task = this.db.getTask(taskId);
+    if (!task) throw new Error(`StateMachine: task ${taskId} not found`);
+    this.transition(taskId, "blocked", task.phase ?? undefined);
+  }
+
+  /** Resumes a blocked task back to pending (phase preserved). */
+  unblock(taskId: number): void {
+    const task = this.db.getTask(taskId);
+    if (!task) throw new Error(`StateMachine: task ${taskId} not found`);
+    if (task.state !== "blocked") {
+      throw new Error(
+        `StateMachine: cannot unblock task ${taskId} — current state "${task.state}", expected "blocked"`
+      );
+    }
+    this.transition(taskId, "pending", task.phase ?? undefined);
   }
 
   // ── Phase helpers ──────────────────────────────────────────

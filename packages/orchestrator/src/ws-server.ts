@@ -303,6 +303,14 @@ export class EventBus {
     this.broadcast({ type: "task:unblocked", taskId });
   }
 
+  taskBlocked(taskId: number, reason: string, steps: string[]): void {
+    this.broadcast({ type: "task:blocked", taskId, reason, steps, timestamp: new Date().toISOString() });
+  }
+
+  taskUnblockedNotification(taskId: number): void {
+    this.broadcast({ type: "task:unblocked_notification", taskId });
+  }
+
   runCompleted(summary: RunSummary): void {
     this.broadcast({ type: "run:completed", summary });
   }

@@ -927,7 +927,7 @@ const STYLES = `
 .logview ::-webkit-scrollbar-thumb:hover { background: var(--lv-text-faint); }
 `;
 
-export default function LogViewer({ logs, maxHeight = 400 }: LogViewerProps) {
+export default function LogViewer({ logs, maxHeight }: LogViewerProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const autoScrollRef = useRef(true);
   const [expanded, setExpanded] = useState<Set<number>>(new Set());
@@ -971,8 +971,13 @@ export default function LogViewer({ logs, maxHeight = 400 }: LogViewerProps) {
   const expandAll = () => setExpanded(new Set(visible.map((v) => v.index)));
   const collapseAll = () => setExpanded(new Set());
 
+  const fill = maxHeight === undefined;
+
   return (
-    <div className="logview">
+    <div
+      className="logview"
+      style={fill ? { flex: 1, minHeight: 0, display: "flex", flexDirection: "column", width: "100%" } : undefined}
+    >
       <style>{STYLES}</style>
       <div className="lv-toolbar">
         <button className={"lv-btn " + (filter === "all" ? "active" : "")} onClick={() => setFilter("all")}>all</button>
@@ -987,7 +992,7 @@ export default function LogViewer({ logs, maxHeight = 400 }: LogViewerProps) {
         ref={containerRef}
         onScroll={handleScroll}
         className="lv-list"
-        style={{ maxHeight }}
+        style={fill ? { flex: 1, minHeight: 0, overflowY: "auto" } : { maxHeight }}
       >
         {visible.length === 0 ? (
           <div className="lv-empty">{logs.length === 0 ? "No log output yet…" : "No events match filter."}</div>

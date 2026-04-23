@@ -303,6 +303,7 @@ export default function TaskGraph({
                 phase={task.phase}
                 cost={task.cost}
                 contextPercentage={task.contextPercentage}
+                awaitingStart={task.awaitingStart}
                 onClick={() => onSelectTask?.(taskId)}
               />
               {isAwaitingStart && (
