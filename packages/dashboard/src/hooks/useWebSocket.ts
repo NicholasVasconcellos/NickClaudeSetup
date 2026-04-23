@@ -87,7 +87,7 @@ type WSEventFromServer =
   | { type: "task:log_append"; taskId: number; line: string }
   | { type: "task:log_bulk"; taskId: number; lines: string[] }
   | { type: "task:agent_started"; taskId: number; phase: TaskPhase; model: string }
-  | { type: "task:agent_finished"; taskId: number; phase: TaskPhase; tokens: number; cost: number; tokensIn: number; tokensOut: number; cacheRead: number; cacheCreation: number; model: string; contextLimit: number; contextPercentage: number }
+  | { type: "task:agent_finished"; taskId: number; phase: TaskPhase; tokens: number; cost: number; tokensIn: number; tokensOut: number; cacheRead: number; cacheCreation: number; subagentTokensIn?: number; subagentTokensOut?: number; subagentCount?: number; model: string; contextLimit: number; contextPercentage: number }
   | { type: "layer:started"; layerIndex: number; taskIds: number[] }
   | { type: "layer:completed"; layerIndex: number }
   | { type: "task:init"; taskId: number; title: string; description: string; dependsOn: number[]; milestone: string | null; effort: string | null }
@@ -174,6 +174,9 @@ export interface PhaseContextInfo {
   tokensUsed: number;
   contextLimit: number;
   contextPercentage: number;
+  subagentTokensIn: number;
+  subagentTokensOut: number;
+  subagentCount: number;
 }
 
 export interface TaskInfo {
@@ -428,6 +431,9 @@ export function useWebSocket(url: string): WebSocketState {
             tokensUsed: data.tokensIn + data.tokensOut,
             contextLimit: data.contextLimit,
             contextPercentage: data.contextPercentage,
+            subagentTokensIn: data.subagentTokensIn ?? 0,
+            subagentTokensOut: data.subagentTokensOut ?? 0,
+            subagentCount: data.subagentCount ?? 0,
           };
           const history = [...existing.contextHistory, phaseInfo];
           const totalTokensUsed = history.reduce((s, h) => s + h.tokensUsed, 0);

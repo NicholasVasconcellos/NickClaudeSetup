@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import { getContextColor } from "./ContextBar";
 
 export interface PhaseDonutData {
@@ -10,6 +10,9 @@ export interface PhaseDonutData {
   contextLimit: number;
   contextPercentage: number;
   cost?: number;
+  subagentTokensIn?: number;
+  subagentTokensOut?: number;
+  subagentCount?: number;
 }
 
 function formatTokens(n: number): string {
@@ -30,11 +33,16 @@ export function PhaseTokenDonut({ data, size = 64 }: DonutProps) {
   const radius = (size - stroke) / 2;
   const circumference = 2 * Math.PI * radius;
   const dash = (pct / 100) * circumference;
+  const [hover, setHover] = useState(false);
+
+  const subagentCount = data.subagentCount ?? 0;
+  const subagentTokens = (data.subagentTokensIn ?? 0) + (data.subagentTokensOut ?? 0);
 
   return (
     <div
-      title={`${data.phase} — ${formatTokens(data.tokensUsed)} / ${formatTokens(data.contextLimit)} (${pct.toFixed(0)}%)${data.model ? `\nModel: ${data.model}` : ""}${data.cost ? `\nCost: $${data.cost.toFixed(4)}` : ""}`}
-      style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 4 }}
+      onMouseEnter={() => setHover(true)}
+      onMouseLeave={() => setHover(false)}
+      style={{ position: "relative", display: "flex", flexDirection: "column", alignItems: "center", gap: 4 }}
     >
       <div style={{ position: "relative", width: size, height: size }}>
         <svg width={size} height={size} style={{ transform: "rotate(-90deg)" }}>
@@ -90,6 +98,56 @@ export function PhaseTokenDonut({ data, size = 64 }: DonutProps) {
       {data.cost !== undefined && data.cost > 0 && (
         <div style={{ fontSize: 10, color: "var(--text-muted)" }}>
           ${data.cost.toFixed(3)}
+        </div>
+      )}
+      {hover && (
+        <div
+          style={{
+            position: "absolute",
+            bottom: "calc(100% + 6px)",
+            left: "50%",
+            transform: "translateX(-50%)",
+            zIndex: 10,
+            minWidth: 220,
+            padding: "10px 12px",
+            backgroundColor: "var(--bg-tertiary)",
+            border: "1px solid var(--border)",
+            borderRadius: 6,
+            boxShadow: "0 6px 16px rgba(0,0,0,0.35)",
+            fontSize: 11,
+            color: "var(--text-primary)",
+            whiteSpace: "nowrap",
+            pointerEvents: "none",
+          }}
+        >
+          <div style={{ fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.05em", color: "var(--text-muted)", fontSize: 10, marginBottom: 6 }}>
+            {data.phase}
+          </div>
+          {data.model && (
+            <div style={{ color: "var(--text-secondary)", marginBottom: 6 }}>{data.model}</div>
+          )}
+          <div style={{ display: "flex", justifyContent: "space-between", gap: 14 }}>
+            <span style={{ color: "var(--text-muted)" }}>Main agent</span>
+            <span style={{ color }}>
+              {formatTokens(data.tokensUsed)} / {formatTokens(data.contextLimit)} ({pct.toFixed(0)}%)
+            </span>
+          </div>
+          {subagentCount > 0 && (
+            <div style={{ display: "flex", justifyContent: "space-between", gap: 14, marginTop: 4 }}>
+              <span style={{ color: "var(--text-muted)" }}>
+                Subagents ({subagentCount})
+              </span>
+              <span style={{ color: "var(--text-secondary)" }}>
+                {formatTokens(subagentTokens)}
+              </span>
+            </div>
+          )}
+          {data.cost !== undefined && data.cost > 0 && (
+            <div style={{ display: "flex", justifyContent: "space-between", gap: 14, marginTop: 4 }}>
+              <span style={{ color: "var(--text-muted)" }}>Cost</span>
+              <span style={{ color: "var(--text-secondary)" }}>${data.cost.toFixed(4)}</span>
+            </div>
+          )}
         </div>
       )}
     </div>

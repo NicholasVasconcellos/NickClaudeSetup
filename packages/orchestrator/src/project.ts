@@ -388,6 +388,8 @@ interface StreamUsageTick {
   tokensOut?: number;
   cost?: number;
   isSubagentStart?: boolean;
+  /** True if the assistant message carrying this usage came from a Task subagent. */
+  isSubagentMessage?: boolean;
 }
 
 export function parseSessionIdFromLine(line: string): string | null {
@@ -425,6 +427,11 @@ function parseUsageFromLine(line: string): StreamUsageTick | null {
         hit = true;
       }
     }
+  }
+
+  // Messages produced inside a Task subagent carry parent_tool_use_id.
+  if (msg.parent_tool_use_id ?? msg.message?.parent_tool_use_id) {
+    tick.isSubagentMessage = true;
   }
 
   // Per-message usage (assistant messages include a `usage` block)
@@ -525,11 +532,10 @@ export async function agentParsePlan(options: AgentParsePlanOptions): Promise<Pa
       if (!onUsage) return;
       const tick = parseUsageFromLine(line);
       if (!tick) return;
-      // Per-message usage reflects that turn's context pressure (input = full re-sent
-      // transcript; output = just that assistant reply). Track max for both to match how
-      // the task dashboard computes the gauge (last-turn in + last-turn out).
-      if (tick.tokensIn !== undefined && tick.tokensIn > running.tokensIn) running.tokensIn = tick.tokensIn;
-      if (tick.tokensOut !== undefined && tick.tokensOut > running.tokensOut) running.tokensOut = tick.tokensOut;
+      if (!tick.isSubagentMessage) {
+        if (tick.tokensIn !== undefined && tick.tokensIn > running.tokensIn) running.tokensIn = tick.tokensIn;
+        if (tick.tokensOut !== undefined && tick.tokensOut > running.tokensOut) running.tokensOut = tick.tokensOut;
+      }
       if (tick.cost !== undefined && tick.cost > running.cost) running.cost = tick.cost;
       if (tick.isSubagentStart) running.subagentCount += 1;
       onUsage({ ...running });

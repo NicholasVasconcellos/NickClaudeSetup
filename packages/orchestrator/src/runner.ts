@@ -481,14 +481,13 @@ export class Runner {
 
     this.db.finishAgentRun(runId, result.tokensIn, result.tokensOut, result.cost, result.duration);
     const contextLimit = MODEL_CONTEXT_LIMITS[model] ?? DEFAULT_CONTEXT_LIMIT;
-    // Use fresh tokens only for context pressure — cache-read tokens are already-counted
-    // context re-attached by the server and do not compete for the window.
     const tokensUsed = result.tokensIn + result.tokensOut;
     const contextPercentage = Math.min(100, (tokensUsed / contextLimit) * 100);
     this.events.agentFinished(
       taskId, phase, tokensUsed, result.cost,
       result.tokensIn, result.tokensOut, result.cacheRead, result.cacheCreation,
       model, contextLimit, contextPercentage,
+      result.subagentTokensIn, result.subagentTokensOut, result.subagentCount,
     );
 
     if (result.exitCode !== 0 && !signal.aborted) {
@@ -817,6 +816,7 @@ Only suggest genuinely useful follow-ups, not generic advice. If nothing comes t
       taskId, phase, mergeTokensUsed, result.cost,
       result.tokensIn, result.tokensOut, result.cacheRead, result.cacheCreation,
       model, mergeContextLimit, mergeContextPct,
+      result.subagentTokensIn, result.subagentTokensOut, result.subagentCount,
     );
 
     if (result.exitCode !== 0) {

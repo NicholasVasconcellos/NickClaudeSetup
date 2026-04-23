@@ -75,6 +75,16 @@ entry per `task:agent_finished` event. Rendered inside task detail
 (page.tsx). Percentage = fresh ctx %. Cost rollup on the right comes
 from the task-level `cost`/`tokensIn+tokensOut` accumulators.
 
+**Main vs subagent split** — the donut's `tokensUsed` /
+`contextPercentage` reflect **main-agent only** usage. Stream-json
+messages with `parent_tool_use_id` set come from Task subagents, which
+have their own independent 200K windows and must not inflate the main
+agent's peak (previously caused 300–800K phantom readings). Subagent
+aggregate is surfaced on hover (count + sum of per-subagent peak
+in+out). Split happens in `orchestrator/src/claude.ts :
+parseCostFromOutput` and `orchestrator/src/project.ts :
+parseUsageFromLine`.
+
 ## packages/dashboard/src/app/page.tsx
 
 **Detail/Logs vertical split** — the bottom Panel (inside the main

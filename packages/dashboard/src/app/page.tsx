@@ -480,6 +480,9 @@ export default function DashboardPage() {
                     tokensUsed: h.tokensUsed,
                     contextLimit: h.contextLimit,
                     contextPercentage: h.contextPercentage,
+                    subagentTokensIn: h.subagentTokensIn,
+                    subagentTokensOut: h.subagentTokensOut,
+                    subagentCount: h.subagentCount,
                   }))}
                   totalCost={task.cost}
                   totalTokens={task.tokensIn + task.tokensOut}

@@ -22,6 +22,9 @@ interface CostData {
   tokensOut: number;
   cacheRead: number;
   cacheCreation: number;
+  subagentTokensIn: number;
+  subagentTokensOut: number;
+  subagentCount: number;
 }
 
 // Shape of the JSON stream messages emitted by `claude --output-format stream-json`
@@ -32,6 +35,19 @@ interface ClaudeJsonMessage {
   result?: string;
   cost_usd?: number;
   total_cost_usd?: number;
+  // Present on every assistant/user message produced inside a Task subagent.
+  // Main-agent messages do not have this field.
+  parent_tool_use_id?: string | null;
+  // Some CLI versions nest the subagent marker under `message` alongside usage.
+  message?: {
+    parent_tool_use_id?: string | null;
+    usage?: {
+      input_tokens?: number;
+      output_tokens?: number;
+      cache_read_input_tokens?: number;
+      cache_creation_input_tokens?: number;
+    };
+  };
   // Usage block sometimes nested under a "usage" key
   usage?: {
     input_tokens?: number;
@@ -71,7 +87,10 @@ export class ClaudeRunner {
   // ── parseCostFromOutput ─────────────────────────────────────
 
   parseCostFromOutput(output: string): CostData {
-    const zero: CostData = { cost: 0, tokensIn: 0, tokensOut: 0, cacheRead: 0, cacheCreation: 0 };
+    const zero: CostData = {
+      cost: 0, tokensIn: 0, tokensOut: 0, cacheRead: 0, cacheCreation: 0,
+      subagentTokensIn: 0, subagentTokensOut: 0, subagentCount: 0,
+    };
 
     if (!output.trim()) return zero;
 
@@ -80,6 +99,7 @@ export class ClaudeRunner {
     let tokensOut = 0;
     let cacheRead = 0;
     let cacheCreation = 0;
+    const subagents = new Map<string, { tokensIn: number; tokensOut: number }>();
 
     // The CLI may emit one JSON object per line (streaming) or a single blob.
     // Try line-by-line first, then fall back to whole-string parse.
@@ -96,35 +116,41 @@ export class ClaudeRunner {
           cost = parsedCost;
         }
 
-        // Tokens from nested usage block — keep cache fields separate from fresh input.
-        // The terminal usage payload is cumulative, so take the max seen so far.
-        if (parsed.usage) {
-          const u = parsed.usage;
-          if ((u.input_tokens ?? 0) > tokensIn) tokensIn = u.input_tokens!;
-          if ((u.output_tokens ?? 0) > tokensOut) tokensOut = u.output_tokens!;
-          if ((u.cache_read_input_tokens ?? 0) > cacheRead) cacheRead = u.cache_read_input_tokens!;
-          if ((u.cache_creation_input_tokens ?? 0) > cacheCreation) cacheCreation = u.cache_creation_input_tokens!;
+        // Subagent messages carry parent_tool_use_id (top-level or under message).
+        const subagentId = parsed.parent_tool_use_id ?? parsed.message?.parent_tool_use_id ?? null;
+        const usage = parsed.usage ?? parsed.message?.usage;
+
+        if (usage) {
+          const inputTokens = usage.input_tokens ?? 0;
+          const outputTokens = usage.output_tokens ?? 0;
+
+          if (subagentId) {
+            const prev = subagents.get(subagentId) ?? { tokensIn: 0, tokensOut: 0 };
+            if (inputTokens > prev.tokensIn) prev.tokensIn = inputTokens;
+            if (outputTokens > prev.tokensOut) prev.tokensOut = outputTokens;
+            subagents.set(subagentId, prev);
+          } else {
+            if (inputTokens > tokensIn) tokensIn = inputTokens;
+            if (outputTokens > tokensOut) tokensOut = outputTokens;
+            if ((usage.cache_read_input_tokens ?? 0) > cacheRead) cacheRead = usage.cache_read_input_tokens!;
+            if ((usage.cache_creation_input_tokens ?? 0) > cacheCreation) cacheCreation = usage.cache_creation_input_tokens!;
+          }
         }
 
-        // Tokens as direct fields (some CLI versions)
-        if (
-          typeof parsed.input_tokens === "number" &&
-          parsed.input_tokens > tokensIn
-        ) {
-          tokensIn = parsed.input_tokens;
-        }
-        if (
-          typeof parsed.output_tokens === "number" &&
-          parsed.output_tokens > tokensOut
-        ) {
-          tokensOut = parsed.output_tokens;
+        if (!subagentId) {
+          if (typeof parsed.input_tokens === "number" && parsed.input_tokens > tokensIn) {
+            tokensIn = parsed.input_tokens;
+          }
+          if (typeof parsed.output_tokens === "number" && parsed.output_tokens > tokensOut) {
+            tokensOut = parsed.output_tokens;
+          }
         }
       } catch {
         // Not valid JSON — skip this line
       }
     }
 
-    // Last-resort regex sweeps for resilience against unexpected output shapes
+    // Last-resort regex sweeps for resilience against unexpected output shapes.
     if (cost === 0) {
       const costMatch = output.match(/"(?:total_cost_usd|cost_usd|costUSD)"\s*:\s*([\d.]+)/);
       if (costMatch) cost = parseFloat(costMatch[1]);
@@ -138,7 +164,17 @@ export class ClaudeRunner {
       if (match) tokensOut = parseInt(match[1], 10);
     }
 
-    return { cost, tokensIn, tokensOut, cacheRead, cacheCreation };
+    let subagentTokensIn = 0;
+    let subagentTokensOut = 0;
+    for (const peaks of subagents.values()) {
+      subagentTokensIn += peaks.tokensIn;
+      subagentTokensOut += peaks.tokensOut;
+    }
+
+    return {
+      cost, tokensIn, tokensOut, cacheRead, cacheCreation,
+      subagentTokensIn, subagentTokensOut, subagentCount: subagents.size,
+    };
   }
 
   // ── runTask ─────────────────────────────────────────────────
@@ -203,6 +239,9 @@ export class ClaudeRunner {
           tokensOut: 0,
           cacheRead: 0,
           cacheCreation: 0,
+          subagentTokensIn: 0,
+          subagentTokensOut: 0,
+          subagentCount: 0,
           duration: Date.now() - startTime,
           timedOut: false,
         });
@@ -289,17 +328,20 @@ export class ClaudeRunner {
             ? -1
             : (code ?? -1);
 
-        const { cost, tokensIn, tokensOut, cacheRead, cacheCreation } = this.parseCostFromOutput(stdout);
+        const parsed = this.parseCostFromOutput(stdout);
 
         resolve({
           exitCode,
           stdout,
           stderr,
-          cost,
-          tokensIn,
-          tokensOut,
-          cacheRead,
-          cacheCreation,
+          cost: parsed.cost,
+          tokensIn: parsed.tokensIn,
+          tokensOut: parsed.tokensOut,
+          cacheRead: parsed.cacheRead,
+          cacheCreation: parsed.cacheCreation,
+          subagentTokensIn: parsed.subagentTokensIn,
+          subagentTokensOut: parsed.subagentTokensOut,
+          subagentCount: parsed.subagentCount,
           duration,
           timedOut,
         });
@@ -319,6 +361,9 @@ export class ClaudeRunner {
           tokensOut: 0,
           cacheRead: 0,
           cacheCreation: 0,
+          subagentTokensIn: 0,
+          subagentTokensOut: 0,
+          subagentCount: 0,
           duration: Date.now() - startTime,
           timedOut: false,
         });

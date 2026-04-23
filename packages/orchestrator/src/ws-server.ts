@@ -295,8 +295,14 @@ export class EventBus {
     taskId: number, phase: TaskPhase, tokens: number, cost: number,
     tokensIn: number, tokensOut: number, cacheRead: number, cacheCreation: number,
     model: string, contextLimit: number, contextPercentage: number,
+    subagentTokensIn: number = 0, subagentTokensOut: number = 0, subagentCount: number = 0,
   ): void {
-    this.broadcast({ type: "task:agent_finished", taskId, phase, tokens, cost, tokensIn, tokensOut, cacheRead, cacheCreation, model, contextLimit, contextPercentage });
+    this.broadcast({
+      type: "task:agent_finished", taskId, phase, tokens, cost,
+      tokensIn, tokensOut, cacheRead, cacheCreation,
+      subagentTokensIn, subagentTokensOut, subagentCount,
+      model, contextLimit, contextPercentage,
+    });
   }
 
   taskUnblocked(taskId: number): void {
