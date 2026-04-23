@@ -494,6 +494,12 @@ export class Runner {
       throw new Error(`${phase} phase failed (exit ${result.exitCode}): ${result.stderr}`);
     }
 
+    try {
+      await this.git.commitPhase(taskId, phase, task.title);
+    } catch (err) {
+      console.warn(`[task:${taskId}] commitPhase(${phase}) failed (non-fatal):`, err);
+    }
+
     console.log(`[task:${taskId}] ${phase} phase done`);
   }
 
@@ -584,6 +590,20 @@ export class Runner {
     if (success) {
       this.db.recordMerge(taskId, "success", false);
       await this._finalizeMerge(taskId, "merged successfully");
+    } else if (conflicts.length === 0) {
+      console.error(
+        `[task:${taskId}] merge produced no commit (task branch had no new commits)`
+      );
+      this.db.recordMerge(taskId, "conflict", false);
+      this.learning.capture(
+        taskId,
+        "merge",
+        "Merge no-op: task branch had no commits beyond main. Phase commits missing."
+      );
+      this.stateMachine.fail(taskId);
+      const updatedTask = this.db.getTask(taskId);
+      const newState = updatedTask?.state ?? "failed";
+      this.events.taskStateChanged(taskId, "done", newState, updatedTask?.title);
     } else {
       // Merge conflict — spawn an agent to resolve it before giving up.
       // The working tree still has conflict markers at this point.

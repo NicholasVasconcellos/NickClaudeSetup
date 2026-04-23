@@ -118,6 +118,7 @@ export class GitManager {
     const branch = this.branchName(taskId);
 
     await this.exec(["checkout", this.mainBranch]);
+    const { stdout: preHead } = await this.exec(["rev-parse", "HEAD"]);
 
     try {
       await this.exec([
@@ -127,6 +128,12 @@ export class GitManager {
         `Merge task ${taskId}`,
         branch,
       ]);
+      const { stdout: postHead } = await this.exec(["rev-parse", "HEAD"]);
+      if (preHead === postHead) {
+        throw new Error(
+          `merge no-op: HEAD unchanged at ${preHead} (task/${taskId} had no new commits)`,
+        );
+      }
       return { success: true, conflicts: [] };
     } catch {
       // Collect conflicting files
@@ -139,6 +146,29 @@ export class GitManager {
       }
       return { success: false, conflicts };
     }
+  }
+
+  async commitPhase(taskId: number, phase: string, title: string): Promise<void> {
+    const cwd = this.worktreePath(taskId);
+    const run = (args: string[]) =>
+      new Promise<{ stdout: string; stderr: string }>((res, rej) => {
+        execFile("git", args, { cwd, timeout: 30_000 }, (err, stdout, stderr) => {
+          if (err) {
+            const error = new Error(`git ${args.join(" ")} failed: ${err.message}`);
+            (error as NodeJS.ErrnoException & { stdout: string; stderr: string }).stdout = stdout;
+            (error as NodeJS.ErrnoException & { stdout: string; stderr: string }).stderr = stderr;
+            rej(error);
+          } else {
+            res({ stdout: stdout.trim(), stderr: stderr.trim() });
+          }
+        });
+      });
+
+    await run(["add", "-A"]);
+    const { stdout: porcelain } = await run(["status", "--porcelain"]);
+    if (porcelain.length === 0) return;
+    const safeTitle = title.replace(/\n/g, " ").slice(0, 120);
+    await run(["commit", "-m", `${phase}(task-${taskId}): ${safeTitle}`]);
   }
 
   /**

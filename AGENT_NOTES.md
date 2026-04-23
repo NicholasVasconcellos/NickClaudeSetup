@@ -34,6 +34,21 @@ shows "Ready" after CLI ingestion. `sessionId: null` since no agent ran.
 
 ## packages/orchestrator/src/runner.ts
 
+**Phase commits happen runner-side, not agent-side** — `runPhase` calls
+`git.commitPhase` after each successful agent run (stage + commit in the
+task's worktree). Skills don't instruct agents to commit and agents can't
+be trusted to do it on their own, so without this the task/N branch would
+stay at main's tip and `git merge --no-ff task/N` would silently no-op,
+exit 0, and mark the task "merged" while losing all work. Empty diffs
+skip silently. Commit failure is non-fatal and logged.
+
+**Merge no-op is its own failure path** — `_doMerge` branches three ways
+on `git.mergeTask` result: `success`, `!success && conflicts.length === 0`
+(HEAD didn't move — fail the task loud, don't run conflict agent), and
+`!success && conflicts.length > 0` (run conflict agent). `git.mergeTask`
+captures HEAD pre/post and throws if unchanged so post-merge exit-0
+no-ops surface as failures instead of silent success.
+
 **Project-switch handlers (`project:create`, `project:load_tasks`,
 `project:resume_parse`, `project:open`)** all repoint the runner at the
 target project: set `this.config.projectDir` then call `swapDatabase()`.
