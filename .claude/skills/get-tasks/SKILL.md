@@ -9,7 +9,7 @@ disable-model-invocation: true
 
 # get-tasks
 
-Analyze the project and decompose it into self-contained tasks.
+Analyze the plan and decompose it into self-contained tasks.
 
 ## Inputs
 
